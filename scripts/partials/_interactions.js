@@ -173,24 +173,15 @@ function updateClock(days, hours, minutes) {
 
 
 
-  // tweet link text change
-  if (days < 01) {
-    $('.sharing-link').attr('href', 'https://twitter.com/share?text=I’ve wasted ' + hours + ' hours and ' + minutes + ' minutes of my life watching TV shows. Calculate your time:&url=tiii.me');
-  } else if (days == 01) {
-    $('.sharing-link').attr('href', 'https://twitter.com/share?text=I’ve wasted ' + days + ' day, ' + hours + ' hours, and ' + minutes + ' minutes of my life watching TV shows. Calculate your time:&url=tiii.me');
-  } else if (hours < 01) {
-    $('.sharing-link').attr('href', 'https://twitter.com/share?text=I’ve wasted ' + days + ' days and ' + minutes + ' minutes of my life watching TV shows. Calculate your time:&url=tiii.me');
-  } else if (hours == 01) {
-    $('.sharing-link').attr('href', 'https://twitter.com/share?text=I’ve wasted ' + days + ' days, ' + hours + ' hour, and ' + minutes + ' minutes of my life watching TV shows. Calculate your time:&url=tiii.me');
-  } else if (minutes < 01) {
-    $('.sharing-link').attr('href', 'https://twitter.com/share?text=I’ve wasted ' + days + ' days and ' + hours + ' hours of my life watching TV shows. Calculate your time:&url=tiii.me');
-  } else if (minutes == 01) {
-    $('.sharing-link').attr('href', 'https://twitter.com/share?text=I’ve wasted ' + days + ' days, ' + hours + ' hours, and ' + minutes + ' minute of my life watching TV shows. Calculate your time:&url=tiii.me');
-  } else if ((hours < 01) && (minutes < 01)) {
-    $('.sharing-link').attr('href', 'https://twitter.com/share?text=I’ve wasted ' + days + ' days of my life watching TV shows. Calculate your time:&url=tiii.me');
-  } else {
-    $('.sharing-link').attr('href', 'https://twitter.com/share?text=I’ve wasted ' + days + ' days, ' + hours + ' hours, and ' + minutes + ' minutes of my life watching TV shows. Calculate your time:&url=tiii.me');
-  }
+  // tweet link text, e.g. "3 days and 5 minutes" (skips zero parts, singular for 1)
+  var parts = [];
+  $.each([[days, 'day'], [hours, 'hour'], [minutes, 'minute']], function(i, part) {
+    var value = parseInt(part[0], 10);
+    if (value > 0) parts.push(value + ' ' + part[1] + (value === 1 ? '' : 's'));
+  });
+  var timeText = parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : (parts[0] || '0 minutes');
+  var shareText = 'I’ve wasted ' + timeText + ' of my life watching TV shows. Calculate your time:';
+  $('.sharing-link').attr('href', 'https://x.com/share?text=' + encodeURIComponent(shareText) + '&url=tiii.me');
 }
 
 

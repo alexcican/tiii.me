@@ -22,6 +22,10 @@ var API_KEY = "d56e51fb77b081a9cb5192eaaa7823ad";
 // by some Indian ISPs (e.g. Jio), which made search hang there.
 var API_BASE = "https://api.tmdb.org/3";
 
+function escapeHtml(text) {
+  return $('<div />').text(text == null ? '' : text).html().replace(/"/g, '&quot;');
+}
+
 // in-flight requests of the current search, aborted when a newer search starts
 var pendingRequests = [];
 
@@ -158,18 +162,19 @@ $('.tvshow').change(function() {
       // } else {
         // new show, add it
         // if background of TV show selected is different from current bg image replace it
-        var backgroundSource = $('.bg').css('background-image'),
-            TVshowBackground = 'url(https://image.tmdb.org/t/p/original/' + selectedTVshow[0].bg + ')';
+        // w1280 backdrops are ~250KB vs ~1MB+ for "original"; swap once loaded
+        if (selectedTVshow[0].bg) {
+          var backgroundUrl = 'https://image.tmdb.org/t/p/w1280' + selectedTVshow[0].bg,
+              TVshowBackground = 'url("' + backgroundUrl + '")';
 
-        if (TVshowBackground != backgroundSource) {
-          var image = new Image();
-          image.src = 'https://image.tmdb.org/t/p/original/' + selectedTVshow[0].bg;
-
-          // allow time to preload image before showing
-          setTimeout(function(){
-            $('.bg').css('background-image', TVshowBackground);
-            image = null;
-          }, 1400);
+          if ($('.bg').css('background-image').indexOf(backgroundUrl) === -1) {
+            var image = new Image();
+            image.onload = function() {
+              $('.bg').css('background-image', TVshowBackground);
+              image = null;
+            };
+            image.src = backgroundUrl;
+          }
         }
 
         // change # seasons input for that specific TV show
@@ -190,7 +195,9 @@ $('.tvshow').change(function() {
         }
 
         // prepend the <li> with TV show and hide it for now
-        $('.container__list-of-shows').prepend('<li class="show-to-add  visuallyhidden"><a href="#" class="btn icon-close  js-remove-item" title="Remove this TV show"></a><img src="' + poster + '" alt="' + selectedTVshow[0].text + '" /><div class="container__list-of-shows__info"><span class="container__list-of-shows__info__title" title="TV show title">' + selectedTVshow[0].text +'</span><span class="container__list-of-shows__info__seasons" title="Nr. of seasons"></span><span class="container__list-of-shows__info__wasted-time  visuallyhidden"></span></div></li>');
+        // show titles come from TMDb (user-editable), so escape them before building HTML
+        var title = escapeHtml(selectedTVshow[0].text);
+        $('.container__list-of-shows').prepend('<li class="show-to-add  visuallyhidden"><a href="#" class="btn icon-close  js-remove-item" title="Remove this TV show"></a><img src="' + poster + '" alt="' + title + '" /><div class="container__list-of-shows__info"><span class="container__list-of-shows__info__title" title="TV show title">' + title +'</span><span class="container__list-of-shows__info__seasons" title="Nr. of seasons"></span><span class="container__list-of-shows__info__wasted-time  visuallyhidden"></span></div></li>');
 
         // adds value of TV show text to input
         $('input').val(selectedTVshow[0].text);

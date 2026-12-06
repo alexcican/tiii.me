@@ -3463,6 +3463,10 @@ var API_KEY = "d56e51fb77b081a9cb5192eaaa7823ad";
 // by some Indian ISPs (e.g. Jio), which made search hang there.
 var API_BASE = "https://api.tmdb.org/3";
 
+function escapeHtml(text) {
+  return $('<div />').text(text == null ? '' : text).html().replace(/"/g, '&quot;');
+}
+
 // in-flight requests of the current search, aborted when a newer search starts
 var pendingRequests = [];
 
@@ -3599,18 +3603,19 @@ $('.tvshow').change(function() {
       // } else {
         // new show, add it
         // if background of TV show selected is different from current bg image replace it
-        var backgroundSource = $('.bg').css('background-image'),
-            TVshowBackground = 'url(https://image.tmdb.org/t/p/original/' + selectedTVshow[0].bg + ')';
+        // w1280 backdrops are ~250KB vs ~1MB+ for "original"; swap once loaded
+        if (selectedTVshow[0].bg) {
+          var backgroundUrl = 'https://image.tmdb.org/t/p/w1280' + selectedTVshow[0].bg,
+              TVshowBackground = 'url("' + backgroundUrl + '")';
 
-        if (TVshowBackground != backgroundSource) {
-          var image = new Image();
-          image.src = 'https://image.tmdb.org/t/p/original/' + selectedTVshow[0].bg;
-
-          // allow time to preload image before showing
-          setTimeout(function(){
-            $('.bg').css('background-image', TVshowBackground);
-            image = null;
-          }, 1400);
+          if ($('.bg').css('background-image').indexOf(backgroundUrl) === -1) {
+            var image = new Image();
+            image.onload = function() {
+              $('.bg').css('background-image', TVshowBackground);
+              image = null;
+            };
+            image.src = backgroundUrl;
+          }
         }
 
         // change # seasons input for that specific TV show
@@ -3631,7 +3636,9 @@ $('.tvshow').change(function() {
         }
 
         // prepend the <li> with TV show and hide it for now
-        $('.container__list-of-shows').prepend('<li class="show-to-add  visuallyhidden"><a href="#" class="btn icon-close  js-remove-item" title="Remove this TV show"></a><img src="' + poster + '" alt="' + selectedTVshow[0].text + '" /><div class="container__list-of-shows__info"><span class="container__list-of-shows__info__title" title="TV show title">' + selectedTVshow[0].text +'</span><span class="container__list-of-shows__info__seasons" title="Nr. of seasons"></span><span class="container__list-of-shows__info__wasted-time  visuallyhidden"></span></div></li>');
+        // show titles come from TMDb (user-editable), so escape them before building HTML
+        var title = escapeHtml(selectedTVshow[0].text);
+        $('.container__list-of-shows').prepend('<li class="show-to-add  visuallyhidden"><a href="#" class="btn icon-close  js-remove-item" title="Remove this TV show"></a><img src="' + poster + '" alt="' + title + '" /><div class="container__list-of-shows__info"><span class="container__list-of-shows__info__title" title="TV show title">' + title +'</span><span class="container__list-of-shows__info__seasons" title="Nr. of seasons"></span><span class="container__list-of-shows__info__wasted-time  visuallyhidden"></span></div></li>');
 
         // adds value of TV show text to input
         $('input').val(selectedTVshow[0].text);
@@ -3903,24 +3910,15 @@ function updateClock(days, hours, minutes) {
 
 
 
-  // tweet link text change
-  if (days < 01) {
-    $('.sharing-link').attr('href', 'https://twitter.com/share?text=I’ve wasted ' + hours + ' hours and ' + minutes + ' minutes of my life watching TV shows. Calculate your time:&url=tiii.me');
-  } else if (days == 01) {
-    $('.sharing-link').attr('href', 'https://twitter.com/share?text=I’ve wasted ' + days + ' day, ' + hours + ' hours, and ' + minutes + ' minutes of my life watching TV shows. Calculate your time:&url=tiii.me');
-  } else if (hours < 01) {
-    $('.sharing-link').attr('href', 'https://twitter.com/share?text=I’ve wasted ' + days + ' days and ' + minutes + ' minutes of my life watching TV shows. Calculate your time:&url=tiii.me');
-  } else if (hours == 01) {
-    $('.sharing-link').attr('href', 'https://twitter.com/share?text=I’ve wasted ' + days + ' days, ' + hours + ' hour, and ' + minutes + ' minutes of my life watching TV shows. Calculate your time:&url=tiii.me');
-  } else if (minutes < 01) {
-    $('.sharing-link').attr('href', 'https://twitter.com/share?text=I’ve wasted ' + days + ' days and ' + hours + ' hours of my life watching TV shows. Calculate your time:&url=tiii.me');
-  } else if (minutes == 01) {
-    $('.sharing-link').attr('href', 'https://twitter.com/share?text=I’ve wasted ' + days + ' days, ' + hours + ' hours, and ' + minutes + ' minute of my life watching TV shows. Calculate your time:&url=tiii.me');
-  } else if ((hours < 01) && (minutes < 01)) {
-    $('.sharing-link').attr('href', 'https://twitter.com/share?text=I’ve wasted ' + days + ' days of my life watching TV shows. Calculate your time:&url=tiii.me');
-  } else {
-    $('.sharing-link').attr('href', 'https://twitter.com/share?text=I’ve wasted ' + days + ' days, ' + hours + ' hours, and ' + minutes + ' minutes of my life watching TV shows. Calculate your time:&url=tiii.me');
-  }
+  // tweet link text, e.g. "3 days and 5 minutes" (skips zero parts, singular for 1)
+  var parts = [];
+  $.each([[days, 'day'], [hours, 'hour'], [minutes, 'minute']], function(i, part) {
+    var value = parseInt(part[0], 10);
+    if (value > 0) parts.push(value + ' ' + part[1] + (value === 1 ? '' : 's'));
+  });
+  var timeText = parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : (parts[0] || '0 minutes');
+  var shareText = 'I’ve wasted ' + timeText + ' of my life watching TV shows. Calculate your time:';
+  $('.sharing-link').attr('href', 'https://x.com/share?text=' + encodeURIComponent(shareText) + '&url=tiii.me');
 }
 
 
