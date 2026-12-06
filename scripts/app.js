@@ -3459,17 +3459,69 @@ var delay = (function(){
 
 var API_KEY = "d56e51fb77b081a9cb5192eaaa7823ad";
 
+// api.tmdb.org is TMDb's alternate API host. api.themoviedb.org is DNS-blocked
+// by some Indian ISPs (e.g. Jio), which made search hang there.
+var API_BASE = "https://api.tmdb.org/3";
+
+// in-flight requests of the current search, aborted when a newer search starts
+var pendingRequests = [];
+
 function makeAjaxCall(type, url, callback) {
-  return $.ajax({
+  var request = $.ajax({
     type: type,
     url: url,
     dataType: "json",
-    crossDomain: true,
     success: callback,
-    error: function() {
-      console.log('An error occurred.');
+    error: function(xhr, status) {
+      if (status !== 'abort') console.log('An error occurred.');
     }
   });
+  pendingRequests.push(request);
+  return request;
+}
+
+function abortPendingRequests() {
+  $.each(pendingRequests, function(i, request) { request.abort(); });
+  pendingRequests = [];
+}
+
+// fetches a show's details (and, if TMDb has no episode runtime, the average
+// runtime of season 1); resolves with the select2 result object
+function fetchShow(id) {
+  var deferred = $.Deferred();
+
+  makeAjaxCall("GET", API_BASE + '/tv/' + id + '?api_key=' + API_KEY, function(tvShow) {
+    var show = {
+      id: tvShow.id,
+      text: tvShow.original_name,
+      runtime: (tvShow.episode_run_time || [])[0],
+      poster: tvShow.poster_path,
+      bg: tvShow.backdrop_path,
+      seasons: tvShow.number_of_seasons != null ? tvShow.number_of_seasons : 1,
+      episodes: tvShow.number_of_episodes
+    };
+
+    if (show.runtime != null) {
+      deferred.resolve(show);
+      return;
+    }
+
+    makeAjaxCall("GET", API_BASE + '/tv/' + id + '/season/1?api_key=' + API_KEY, function(season) {
+      var totalRuntime = 0, episodeCount = 0;
+
+      $.each(season.episodes || [], function(i, episode) {
+        if (episode.runtime) {
+          totalRuntime += episode.runtime;
+          episodeCount++;
+        }
+      });
+
+      show.runtime = episodeCount > 0 ? Math.floor(totalRuntime / episodeCount) : 0;
+      deferred.resolve(show);
+    }).fail(function() { deferred.resolve(null); });
+  }).fail(function() { deferred.resolve(null); });
+
+  return deferred.promise();
 }
 
 $(".tvshow").select2({
@@ -3480,60 +3532,23 @@ $(".tvshow").select2({
   maximumInputLength: 20,
   query: function(query) {
     delay(function(){
-      var data = {results: []};
+      abortPendingRequests();
+
       var value = $(".select2-input").val();
-      var showSearchUrl = 'https://api.themoviedb.org/3/search/tv?api_key=' + API_KEY + '&query=' + value;
+      var showSearchUrl = API_BASE + '/search/tv?api_key=' + API_KEY + '&query=' + encodeURIComponent(value);
 
       makeAjaxCall("GET", showSearchUrl, function(result) {
-        $.each((result.results || []).slice(0, 5), function(i, show) {
-            if (i < 5) {
-              var showDetailsUrl = 'https://api.themoviedb.org/3/tv/' + show.id + '?api_key=' + API_KEY;
+        var requests = $.map((result.results || []).slice(0, 5), function(show) {
+          return fetchShow(show.id);
+        });
 
-              makeAjaxCall("GET", showDetailsUrl, function(tvShow) {
-                var seasons = tvShow.number_of_seasons != null ? tvShow.number_of_seasons : 1;
-                data.results.push({
-                  id: tvShow.id,
-                  text: tvShow.original_name,
-                  runtime: tvShow.episode_run_time[0],
-                  poster: tvShow.poster_path,
-                  bg: tvShow.backdrop_path,
-                  seasons: seasons,
-                  episodes: tvShow.number_of_episodes
-                });
-
-                if (tvShow.episode_run_time[0] == null) {
-                  var showEpisodesUrl = 'https://api.themoviedb.org/3/tv/' + show.id + '/season/1?api_key=' + API_KEY;
-
-                  makeAjaxCall("GET", showEpisodesUrl, function(showEpisodes) {
-                    var totalRuntime = 0, episodeCount = 0, averageRuntime = 0;
-
-                    for (var i = 0; i < showEpisodes.episodes.length; i++) {
-                      var episode = showEpisodes.episodes[i];
-                      if (episode.hasOwnProperty("runtime")) {
-                        totalRuntime += episode.runtime;
-                        episodeCount++;
-                      }
-                    }
-
-                    averageRuntime = episodeCount > 0 ? totalRuntime / episodeCount : 0;
-                    averageRuntime = Math.floor(averageRuntime);
-
-                    for (var j = 0; j < data.results.length; j++) {
-                      if (data.results[j].id === tvShow.id) {
-                        data.results[j].runtime = averageRuntime;
-                        break;
-                      }
-                    }
-                  })
-                }
-
-                query.callback(data);
-              })
-            }
+        // render once, in search-relevance order, when every show is complete
+        $.when.apply($, requests).done(function() {
+          var shows = $.grep($.makeArray(arguments), function(show) { return show; });
+          query.callback({results: shows});
         });
       });
-
-    }, 1000 );
+    }, 300);
   }
 });
 
